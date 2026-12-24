@@ -7,16 +7,28 @@
 Run a command as usual. If it fails, PSAutoFix asks your selected model what you
 were trying to do, what went wrong and how to fix it. You decide what runs.
 
-```text
-PS> Get-ChlidItem -Name
-Get-ChlidItem: The term 'Get-ChlidItem' is not recognized ...
+## Fix a typo without retyping the command
 
-Intent · List the names of items in the current location.
-The cmdlet name is misspelled.
-  Get-ChildItem -Name
+You want the names of files matching `sa*csv`, but two letters in
+`Get-ChlidItem` are out of order. PSAutoFix shows what it thinks you meant
+and lets you review the correction before you run it.
 
-[R] Run   [E] Edit   [C] Copy   [Enter/Esc] Dismiss
-```
+![PSAutoFix suggests Get-ChildItem -Name sa*csv and the corrected command lists three matching files.](docs/images/cmdlet-typo.png)
+
+Pressing **R** runs `Get-ChildItem -Name sa*csv`. The correction keeps both
+`-Name` and the wildcard, so you get just the three filenames.
+
+## Diagnose three errors in one pipeline
+
+What happens when only some values convert to integers? PSAutoFix groups
+three distinct failures into one request. The model spots two nonnumeric
+strings and a number too large for `Int32`.
+
+![PSAutoFix suggests a per-value try/catch for an Int32 conversion. The pipeline returns 100 and 42 and reports the three invalid inputs.](docs/images/int32-pipeline.png)
+
+The red lines are intentional. The suggested `try/catch` keeps the `[int]`
+conversion, sends `100` and `42` down the pipeline, and reports each rejected
+value on the error stream. You can see exactly which inputs need attention.
 
 ## Try it in a fresh session
 
