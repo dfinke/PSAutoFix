@@ -39,13 +39,31 @@ Describe 'PSAutoFix' {
             Mock Get-History { [pscustomobject]@{ Id = 42; ExecutionStatus = 'Completed' } }
             try {
                 Start-PSAutoFix
-                $script:reader = { 'original reader' }
-                $script:pending = 'Get-ChildItem -Name'
+                $beforeReader = (Get-Item Function:PSConsoleHostReadLine).ScriptBlock
+                Set-FixRunReader 'Get-ChildItem -Name' { 'real input' }
+                $savedReader = $script:run.Reader
                 $null = & $script:hook
-                (& $script:runReader) | Should -BeExactly 'Get-ChildItem -Name'
-                $script:pending | Should -BeNullOrEmpty
-                $script:reader | Should -BeNullOrEmpty
-            } finally { Stop-PSAutoFix }
+                (& $savedReader) | Should -BeExactly 'Get-ChildItem -Name'
+                (& $savedReader) | Should -BeExactly 'real input'
+                (& $savedReader) | Should -BeExactly 'real input'
+                $script:run.Pending | Should -BeNullOrEmpty
+            } finally {
+                Stop-PSAutoFix
+                Set-Item Function:global:PSConsoleHostReadLine $beforeReader
+            }
+        }
+        It 'cancels a pending Run on Stop even if another reader retained it' {
+            $beforeReader = (Get-Item Function:PSConsoleHostReadLine).ScriptBlock
+            try {
+                Start-PSAutoFix
+                Set-FixRunReader 'Get-Date' { 'normal input' }
+                $savedReader = $script:run.Reader
+                Stop-PSAutoFix
+                (& $savedReader) | Should -BeExactly 'normal input'
+            } finally {
+                Stop-PSAutoFix
+                Set-Item Function:global:PSConsoleHostReadLine $beforeReader
+            }
         }
         It 'switches modes and restores the prompt' {
             $before = (Get-Item Function:prompt).ScriptBlock
@@ -84,6 +102,23 @@ throw 'fake password'
 pwsh -NoProfile -Command 'exit 7'
 Stop-PSAutoFix
 throw 'after stop'
+Start-PSAutoFix fixture:test -Mode Suggest
+$savedPrompt = (Get-Item Function:prompt).ScriptBlock; function global:prompt { & $savedPrompt }
+Import-Module ./PSAutoFix.psd1
+Get-ChlidItem -Name plain*csv
+Import-Module ./PSAutoFix.psd1 -Force
+Remove-Module PSReadLine -Force -ErrorAction Ignore
+Get-ChlidItem -Name inactive*csv
+Start-PSAutoFix fixture:test -Mode Suggest
+Get-ChlidItem -Name forced*csv
+Stop-PSAutoFix
+Start-PSAutoFix fixture:test -Mode Suggest
+Get-ChlidItem -Name restart*csv
+Import-Module ./PSAutoFix.psm1 -Force
+Start-PSAutoFix fixture:test -Mode Suggest
+Get-ChlidItem -Name sa*csv
+Stop-PSAutoFix
+Get-ChlidItem -Name stopped*csv
 exit 0
 '@
         Push-Location $PSScriptRoot
@@ -93,6 +128,16 @@ exit 0
                 ConvertFrom-Json $_.Substring(8)
             })
         } finally { Pop-Location }
+    }
+    It 'handles plain and forced imports without a preceding Stop' {
+        foreach ($pattern in 'plain','forced','restart') {
+            @($requests | Where-Object command -eq "Get-ChlidItem -Name $pattern*csv").Count | Should -Be 1
+        }
+        @($requests | Where-Object command -eq 'Get-ChlidItem -Name inactive*csv').Count | Should -Be 0
+    }
+    It 'diagnoses once through a retained prompt wrapper and stays silent after Stop' {
+        @($requests | Where-Object command -eq 'Get-ChlidItem -Name sa*csv').Count | Should -Be 1
+        @($requests | Where-Object command -eq 'Get-ChlidItem -Name stopped*csv').Count | Should -Be 0
     }
     It 'shows the inferred intent from the provider' {
         $lines | Should -Contain 'Intent · List files'
@@ -107,7 +152,7 @@ exit 0
         $requests[2].errors[0].error | Should -Be 'new failure'
     }
     It 'excludes handled, redirected, sensitive and stale errors and preserves native failures' {
-        $requests.Count | Should -Be 4
+        $requests.Count | Should -Be 8
         $requests[3].nativeExitCode | Should -Be 7
     }
 }

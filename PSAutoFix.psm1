@@ -18,21 +18,43 @@ function ConvertFrom-FixResponse([string]$Text) {
     }
 }
 
-# Hand the line back to the console host once, so it runs in the user's scope.
-$script:runReader = {
-    $line = $script:pending
-    Restore-FixReader
-    Write-Host $line
-    $line
+# A saved copy of this reader may outlive the installation that created it.
+# Consume the approval before invoking any code that might re-enter the host.
+function Set-FixRunReader([string]$Line, [scriptblock]$Reader) {
+    if ($script:run -or !$Line.Trim()) { return }
+    $ticket = [pscustomobject]@{
+        Original = $Reader
+        Owner = $script:hook
+        Pending = $Line
+        Executed = $null
+        Reader = $null
+    }
+    $ticket.Reader = {
+        $approved = $ticket.Pending
+        $ticket.Pending = $null
+        $current = (Get-Item Function:PSConsoleHostReadLine -ErrorAction Ignore).ScriptBlock
+        if ([object]::ReferenceEquals($current, $ticket.Reader)) {
+            Set-Item Function:global:PSConsoleHostReadLine -Value $ticket.Original
+        }
+        if (!$approved -or ![object]::ReferenceEquals($global:PSAutoFixPromptOwner, $ticket.Owner)) {
+            return & $ticket.Original
+        }
+        $ticket.Executed = $approved
+        Write-Host $approved
+        return $approved
+    }.GetNewClosure()
+    $script:run = $ticket
+    Set-Item Function:global:PSConsoleHostReadLine -Value $ticket.Reader -ErrorAction Stop
 }
 
 function Restore-FixReader {
-    if ($null -ne $script:reader) {
-        if ((Get-Item Function:PSConsoleHostReadLine -ErrorAction Ignore).ScriptBlock -eq $script:runReader) {
-            Set-Item Function:global:PSConsoleHostReadLine -Value $script:reader
+    if ($script:run) {
+        $script:run.Pending = $null
+        $current = (Get-Item Function:PSConsoleHostReadLine -ErrorAction Ignore).ScriptBlock
+        if ([object]::ReferenceEquals($current, $script:run.Reader)) {
+            Set-Item Function:global:PSConsoleHostReadLine -Value $script:run.Original
         }
-        $script:reader = $null
-        $script:pending = $null
+        $script:run = $null
     }
     if ($script:editJob) {
         $script:editJob | Remove-Job -Force -ErrorAction SilentlyContinue
@@ -61,9 +83,7 @@ function Request-FixAction([string]$Line) {
         }
         R {
             if (!$canEdit) { return }
-            $script:reader = $reader.ScriptBlock
-            $script:pending = $Line
-            Set-Item Function:global:PSConsoleHostReadLine -Value $script:runReader
+            Set-FixRunReader $Line $reader.ScriptBlock
         }
         E {
             if (!$canEdit) { return }
@@ -144,15 +164,20 @@ function Show-FailureAdvice($CommandLine, $Records, $ExitCode) {
     Request-FixAction $fix.Command
 }
 
-$script:hook = {
-    $ok = $?
+$script:diagnose = {
+    param([bool]$ok)
     $code = $global:LASTEXITCODE
     $snapshot = $global:Error.ToArray()
     try {
         $entry = Get-History -Count 1
         # A redraw can happen before the host consumes the one-shot Run reader.
         # Only expire a pending action once a different command has completed.
-        if ($entry -and $entry.Id -ne $script:lastId) { Restore-FixReader }
+        if ($entry -and $entry.Id -ne $script:lastId) {
+            $fromRun = $script:run -and $script:run.Executed -ceq $entry.CommandLine
+            Restore-FixReader
+            # A failed correction must not start another round of suggestions.
+            if ($fromRun) { $script:lastId = $entry.Id }
+        }
         if ($entry -and $entry.Id -ne $script:lastId -and $entry.ExecutionStatus -ne 'Stopped') {
             $script:lastId = $entry.Id
             # History IDs exclude errors from earlier commands even after
@@ -177,7 +202,20 @@ $script:hook = {
     } finally {
         $script:previousError = $global:Error[0]
     }
-    & $script:original
+}
+
+function New-FixPrompt($Original, $Diagnose) {
+    # Each installation captures its own fallback and identity. A wrapper can
+    # retain a stopped hook indefinitely, including across Stop/Start cycles.
+    $installation = [pscustomobject]@{ Original = $Original; Hook = $null }
+    $installation.Hook = {
+        $ok = $?
+        if ([object]::ReferenceEquals($global:PSAutoFixPromptOwner, $installation.Hook)) {
+            & $Diagnose $ok
+        }
+        & $installation.Original
+    }.GetNewClosure()
+    $installation.Hook
 }
 
 function Start-PSAutoFix {
@@ -207,19 +245,27 @@ function Start-PSAutoFix {
         $basePrompt = (Get-Item Function:prompt).ScriptBlock
         # Another copy of the module can leave a bound hook in the prompt chain.
         # Recover the underlying prompt instead of diagnosing the same error twice.
-        while ($basePrompt.Module.Name -eq 'PSAutoFix') {
+        while ($basePrompt.Module) {
             $vars = $basePrompt.Module.SessionState.PSVariable
-            if (![object]::ReferenceEquals($basePrompt, $vars.GetValue('hook'))) { break }
-            $next = $vars.GetValue('original')
+            $saved = $vars.GetValue('installation')
+            if ($saved -and [object]::ReferenceEquals($basePrompt, $saved.Hook)) {
+                $next = $saved.Original
+            } elseif ($basePrompt.Module.Name -eq 'PSAutoFix' -and
+                      [object]::ReferenceEquals($basePrompt, $vars.GetValue('hook'))) {
+                # Hook from a version that predates per-installation closures.
+                $next = $vars.GetValue('original')
+            } else { break }
             if ($next -isnot [scriptblock] -or [object]::ReferenceEquals($next, $basePrompt)) {
                 throw 'Cannot recover the original prompt. Start a fresh PowerShell session.'
             }
             $basePrompt = $next
         }
         $script:original = $basePrompt
+        $script:hook = New-FixPrompt $basePrompt $script:diagnose
         $script:lastId = (Get-History -Count 1).Id
         $script:previousError = $global:Error[0]
         Set-Item Function:global:prompt -Value $script:hook
+        $global:PSAutoFixPromptOwner = $script:hook
         $script:active = $true
     }
     Write-Host "PSAutoFix on · Failed commands and errors go to $Model. Mode $Mode. Stop-PSAutoFix to disable." -ForegroundColor Cyan
@@ -235,6 +281,9 @@ function Stop-PSAutoFix {
     if (!$script:active) { return }
     if ((Get-Item Function:prompt).ScriptBlock -eq $script:hook) {
         Set-Item Function:global:prompt -Value $script:original
+    }
+    if ([object]::ReferenceEquals($global:PSAutoFixPromptOwner, $script:hook)) {
+        Remove-Variable -Scope Global -Name PSAutoFixPromptOwner
     }
     Restore-FixReader
     $script:active = $false
