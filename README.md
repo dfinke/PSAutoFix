@@ -30,7 +30,7 @@ The red lines are intentional. The suggested `try/catch` keeps the `[int]`
 conversion, sends `100` and `42` down the pipeline, and reports each rejected
 value on the error stream. You can see exactly which inputs need attention.
 
-## Try it in a fresh session
+## Install from the PowerShell Gallery
 
 Use PowerShell 7.2+ with PSReadLine 2.2+ and a provider key.
 The default model is `openai:gpt-6-luna`. Set `OPENAI_API_KEY` or
@@ -39,10 +39,7 @@ commands and error details are sent automatically to the selected provider.**
 Use sample data first. Model calls may incur charges.
 
 ```powershell
-git clone https://github.com/dfinke/PSAutoFix.git
-Set-Location PSAutoFix
-Install-Module PSAISuite -MinimumVersion 0.14.0 -Scope CurrentUser
-Import-Module ./PSAutoFix.psd1
+Install-Module PSAutoFix -Scope CurrentUser
 Start-PSAutoFix
 ```
 
