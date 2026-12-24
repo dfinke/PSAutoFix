@@ -1,0 +1,23 @@
+name: Tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  pester:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test dependencies
+        run: |
+          Install-Module PSAISuite -RequiredVersion 0.14.0 -Scope CurrentUser -Repository PSGallery -Force -ErrorAction Stop
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Repository PSGallery -Force -SkipPublisherCheck -ErrorAction Stop
+      - name: Validate module and run Pester
+        run: |
+          Test-ModuleManifest ./PSAutoFix.psd1 -ErrorAction Stop
+          Import-Module Pester -RequiredVersion 5.7.1
+          $result = Invoke-Pester ./PSAutoFix.Tests.ps1 -Output Detailed -PassThru
+          if ($result.Result -ne 'Passed' -or !$result.TotalCount) { exit 1 }

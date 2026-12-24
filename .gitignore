@@ -1,0 +1,6 @@
+.env
+.env.*
+.vscode/
+TestResults*.xml
+coverage*.xml
+*.log
