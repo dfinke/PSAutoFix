@@ -10,7 +10,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Install test dependencies
         run: |
           Install-Module PSAISuite -RequiredVersion 0.14.0 -Scope CurrentUser -Repository PSGallery -Force -ErrorAction Stop
