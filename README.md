@@ -4,6 +4,8 @@
 
 [![Watch the PSAutoFix video demo](docs/images/psautofix-video.png)](https://youtu.be/Tq5P43qsKjg)
 
+[Watch the PSAutoFix video demo on YouTube](https://youtu.be/Tq5P43qsKjg)
+
 **From red text to a suggested fix, right at your PowerShell prompt.**
 
 Run a command as usual. If it fails, PSAutoFix asks your selected model what you
