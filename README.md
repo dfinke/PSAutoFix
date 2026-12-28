@@ -77,7 +77,7 @@ pressing a key. Suggestions can be wrong and run with your permissions.
 Run and Edit require PSReadLine in ConsoleHost. After Edit, give the buffer
 a moment to populate. If you start typing immediately your input takes priority.
 Input queued while waiting for the model skips the menu. Malformed or multiline
-suggestions are display-only. A syntax check cannot establish safety.
+suggestions are display-only. A syntax check cannot establish safety. If a correction run with R fails, PSAutoFix returns to the prompt without automatically diagnosing it again.
 
 For the original display-only behavior use `Start-PSAutoFix -Mode Suggest`.
 Use `Start-PSAutoFix -Mode Interactive` to switch back. Supply your model again
@@ -122,6 +122,10 @@ Edit [auto-fix.md](auto-fix.md) and run `Start-PSAutoFix` again to reload
 the instructions. Keep the three JSON fields described in the file. Check the
 inferred intent before accepting a fix. An empty command displays the diagnosis
 without the action menu.
+
+## License
+
+PSAutoFix is available under the [MIT License](LICENSE).
 
 ## Development
 

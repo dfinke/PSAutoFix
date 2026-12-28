@@ -4,6 +4,8 @@
 
 First preview for PowerShell 7.2 and later.
 
+- Add the MIT license and Gallery publishing and local installation scripts.
+
 - Diagnose failed commands and group repeated pipeline errors into one PSAISuite request.
 - Review inferred intent, an explanation and a suggested PowerShell command.
 - Run, edit, copy or dismiss a correction, or use Suggest mode for display only.

@@ -16,10 +16,12 @@
     CmdletsToExport = @()
     AliasesToExport = @()
     VariablesToExport = @()
-    FileList = @('PSAutoFix.psd1', 'PSAutoFix.psm1', 'auto-fix.md', 'README.md', 'CHANGELOG.md')
+    FileList = @('PSAutoFix.psd1', 'PSAutoFix.psm1', 'auto-fix.md', 'README.md', 'CHANGELOG.md', 'LICENSE')
     PrivateData = @{
         PSData = @{
+            ExternalModuleDependencies = @('Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility')
             Tags = @('PowerShell', 'AI', 'PSAISuite', 'PSReadLine', 'Troubleshooting')
+            LicenseUri = 'https://github.com/dfinke/PSAutoFix/blob/main/LICENSE'
             ProjectUri = 'https://github.com/dfinke/PSAutoFix'
             ReleaseNotes = 'https://github.com/dfinke/PSAutoFix/blob/main/CHANGELOG.md'
         }
